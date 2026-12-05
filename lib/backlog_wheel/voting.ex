@@ -626,7 +626,14 @@ defmodule BacklogWheel.Voting do
   def list_voting_session_wheel_entries(%VotingSession{} = voting_session) do
     voting_session
     |> reload_voting_session!()
-    |> Map.fetch!(:voting_session_games)
+    |> weighted_wheel_entries()
+  end
+
+  @doc """
+  Builds wheel entries from a session loaded with its pool and vote totals.
+  """
+  def weighted_wheel_entries(%VotingSession{voting_session_games: pool}) when is_list(pool) do
+    pool
     |> Enum.map(fn pool_item ->
       %{
         pool_item: pool_item,

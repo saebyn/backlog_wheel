@@ -3,6 +3,7 @@ defmodule BacklogWheelWeb.WheelLive do
 
   alias BacklogWheel.Backlog
   alias BacklogWheel.Voting
+  alias BacklogWheelWeb.VotingSessionLive.Spin
 
   @wheel_colors [
     "#f97316",
@@ -108,16 +109,17 @@ defmodule BacklogWheelWeb.WheelLive do
                     </g>
                   <% end %>
                 </g>
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="8"
-                  fill="oklch(21% 0.006 285.885)"
-                  stroke="white"
-                  stroke-width="1.2"
-                />
-                <circle cx="50" cy="50" r="3" fill="white" />
               </svg>
+              <button
+                id="spin-wheel-button"
+                type="button"
+                phx-click="spin"
+                phx-disable-with="Spin"
+                disabled={!spin_available?(@selected_session, @candidate_count, @pending_spin)}
+                class="absolute left-1/2 top-1/2 grid aspect-square w-[16%] min-w-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[3px] border-white bg-zinc-900 text-[clamp(0.85rem,2.5vmin,2rem)] font-bold text-white shadow-md transition-colors enabled:cursor-pointer enabled:hover:bg-zinc-700 focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:border-zinc-300 disabled:text-zinc-400"
+              >
+                Spin
+              </button>
             </div>
 
             <button
@@ -224,6 +226,22 @@ defmodule BacklogWheelWeb.WheelLive do
   end
 
   @impl true
+  def handle_event("spin", _params, socket) do
+    %{selected_session: session, candidate_count: count, pending_spin: pending} = socket.assigns
+
+    if spin_available?(session, count, pending) do
+      case Spin.start(session) do
+        :ok ->
+          {:noreply, socket}
+
+        {:error, message} ->
+          {:noreply, socket |> put_flash(:error, message) |> refresh_candidates()}
+      end
+    else
+      {:noreply, socket}
+    end
+  end
+
   def handle_event("spin_finished", %{"spinId" => id}, socket) do
     case socket.assigns.pending_spin do
       %{id: ^id, item_id: item_id, landing_degrees: landing_degrees} ->
@@ -257,14 +275,28 @@ defmodule BacklogWheelWeb.WheelLive do
      |> push_event("roulette:spin", payload)}
   end
 
-  defp refresh_candidates(socket) do
-    candidates =
-      case socket.assigns.selected_session do
-        nil -> []
-        session -> session |> Voting.list_voting_session_wheel_entries() |> with_wheel_geometry()
-      end
+  defp spin_available?(%{status: status}, count, nil),
+    do: count > 0 and status in ["draft", "open", "locked"]
 
-    assign(socket, candidates: candidates, candidate_count: length(candidates))
+  defp spin_available?(_session, _count, _pending), do: false
+
+  defp refresh_candidates(%{assigns: %{selected_session: nil}} = socket),
+    do: assign(socket, candidates: [], candidate_count: 0)
+
+  defp refresh_candidates(socket) do
+    session =
+      Voting.get_voting_session!(
+        socket.assigns.current_community,
+        socket.assigns.selected_session.id
+      )
+
+    candidates = session |> Voting.weighted_wheel_entries() |> with_wheel_geometry()
+
+    assign(socket,
+      selected_session: session,
+      candidates: candidates,
+      candidate_count: length(candidates)
+    )
   end
 
   defp initial_rotation(_community, nil), do: 0

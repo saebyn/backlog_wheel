@@ -12,6 +12,7 @@ defmodule BacklogWheelWeb.WheelLiveTest do
     {:ok, view, _html} = live(conn, ~p"/wheel")
 
     assert has_element?(view, "#wheel-empty")
+    assert has_element?(view, "#spin-wheel-button[disabled]")
 
     assert has_element?(
              view,
@@ -55,7 +56,8 @@ defmodule BacklogWheelWeb.WheelLiveTest do
 
     assert has_element?(view, "#wheel-option-number-#{second_pool_item.id}", "#2")
     refute has_element?(view, "#wheel-page aside :is(button, input, a, select, details, table)")
-    refute has_element?(view, "#spin-wheel-button, #spin-history, #wheel-total-weight")
+    assert has_element?(view, "#roulette-wheel-hook button#spin-wheel-button:enabled", "Spin")
+    refute has_element?(view, "#spin-history, #wheel-total-weight")
 
     {:ok, _} = Voting.remove_game_from_session(first_pool_item)
     refute has_element?(view, "#wheel-candidate-#{first_pool_item.id}")
@@ -86,6 +88,7 @@ defmodule BacklogWheelWeb.WheelLiveTest do
     {:ok, view, _html} = live(conn, ~p"/wheel?voting_session_id=#{session.id}")
 
     assert has_element?(view, "#wheel-empty")
+    assert has_element?(view, "#spin-wheel-button[disabled]")
 
     games = for n <- 1..369, do: %{appid: n, name: "Game #{n}"}
     {:ok, %{imported: 369}} = Backlog.import_steam_games(Process.get(:test_community), games)
@@ -98,6 +101,7 @@ defmodule BacklogWheelWeb.WheelLiveTest do
     assert LazyHTML.attribute(rows, "id") == Enum.map(items, &"wheel-candidate-#{&1.id}")
 
     assert has_element?(view, "#wheel-candidate-#{last_item.id}[value='369']", "#369")
+    assert has_element?(view, "#spin-wheel-button:enabled")
   end
 
   test "spins a voting session, records, and reveals a selected game after animation", %{
@@ -148,7 +152,9 @@ defmodule BacklogWheelWeb.WheelLiveTest do
     assert has_element?(operator, "#view-session-recap[href='/history']")
   end
 
-  test "broadcasts the same spin payload to multiple wheel windows", %{conn: conn} do
+  test "spinning from the wheel starts one spin across its displays and updates Voting", %{
+    conn: conn
+  } do
     voting_session = voting_session_fixture()
     game = game_fixture(%{title: "Shared Spin Game"})
     voting_session_game_fixture(voting_session, game)
@@ -159,12 +165,27 @@ defmodule BacklogWheelWeb.WheelLiveTest do
     other_session = voting_session_fixture()
     {:ok, other_view, _} = live(conn, ~p"/wheel?voting_session_id=#{other_session.id}")
     {:ok, operator, _} = live(conn, ~p"/voting?session_id=#{voting_session.id}")
-    operator |> element("#spin-selected-voting-session") |> render_click()
+    first_view |> element("#spin-wheel-button") |> render_click()
 
     assert_push_event(first_view, "roulette:spin", first_payload)
     assert_push_event(second_view, "roulette:spin", second_payload)
     assert first_payload == second_payload
     refute_push_event(other_view, "roulette:spin", _)
+    assert has_element?(operator, "#view-session-recap")
+    assert has_element?(first_view, "#spin-wheel-button[disabled]")
+    assert has_element?(second_view, "#spin-wheel-button[disabled]")
+
+    render_click(second_view, "spin")
+    [spin] = Backlog.list_recent_spins(Process.get(:test_community))
+    assert spin.id == first_payload["spinId"]
+    render_hook(first_view, "spin_finished", %{"spinId" => spin.id})
+    assert has_element?(first_view, "#spin-wheel-button[disabled]")
+
+    {:ok, _} = Voting.update_voting_session_status(voting_session, "draft")
+    assert has_element?(first_view, "#spin-wheel-button:enabled")
+    assert has_element?(second_view, "#spin-wheel-button[disabled]")
+    render_hook(second_view, "spin_finished", %{"spinId" => spin.id})
+    assert has_element?(second_view, "#spin-wheel-button:enabled")
   end
 
   test "a vote update during a spin leaves the wheel rotation under client control", %{

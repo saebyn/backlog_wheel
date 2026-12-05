@@ -7,6 +7,7 @@ defmodule BacklogWheelWeb.VotingSessionLive.Index do
   alias BacklogWheel.Twitch
   alias BacklogWheel.Voting
   alias BacklogWheel.Voting.VotingSession
+  alias BacklogWheelWeb.VotingSessionLive.Spin
 
   @impl true
   def render(assigns) do
@@ -686,18 +687,10 @@ defmodule BacklogWheelWeb.VotingSessionLive.Index do
     {:noreply, push_patch(socket, to: ~p"/voting?#{[session_id: id]}")}
   end
 
-  def handle_event("spin", _params, %{assigns: %{selected_session: nil}} = socket) do
-    {:noreply, put_flash(socket, :error, "Select a voting session before spinning.")}
-  end
-
   def handle_event("spin", _params, socket) do
-    case Voting.spin_voting_session_wheel(socket.assigns.selected_session) do
-      {:ok, _spin} ->
-        # The completed session arrives in the same broadcast as the wheel animation.
-        {:noreply, socket}
-
-      {:error, reason} ->
-        {:noreply, socket |> put_flash(:error, spin_error(reason)) |> refresh()}
+    case Spin.start(socket.assigns.selected_session) do
+      :ok -> {:noreply, socket}
+      {:error, message} -> {:noreply, socket |> put_flash(:error, message) |> refresh()}
     end
   end
 
@@ -850,17 +843,6 @@ defmodule BacklogWheelWeb.VotingSessionLive.Index do
   def handle_info({:voting_session_spin_started, %{"votingSessionId" => id}}, socket) do
     handle_info({:voting_session_changed, id}, socket)
   end
-
-  defp spin_error(:no_candidates), do: "Add a game with a positive weight before spinning."
-  defp spin_error(:session_not_ready), do: "This voting session has already ended."
-
-  defp spin_error({:twitch_reward_cleanup_failed, _session, _reason}),
-    do: "Voting was frozen. Retry Twitch reward cleanup before spinning."
-
-  defp spin_error({:twitch_reconciliation_failed, _reason}),
-    do: "Twitch votes could not be reconciled. Retry before spinning."
-
-  defp spin_error(_reason), do: "The spin could not be recorded. Please try again."
 
   defp refresh(socket) do
     {:ok, _formats} = Voting.ensure_default_wheel_formats(socket.assigns.current_community)
