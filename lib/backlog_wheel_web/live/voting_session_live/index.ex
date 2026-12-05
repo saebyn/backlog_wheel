@@ -7,6 +7,7 @@ defmodule BacklogWheelWeb.VotingSessionLive.Index do
   alias BacklogWheel.Twitch
   alias BacklogWheel.Voting
   alias BacklogWheel.Voting.VotingSession
+  alias BacklogWheelWeb.VotingSessionLive.Spin
 
   @impl true
   def render(assigns) do
@@ -184,6 +185,15 @@ defmodule BacklogWheelWeb.VotingSessionLive.Index do
               </div>
 
               <div class="flex flex-wrap gap-2">
+                <.link
+                  id="open-session-wheel"
+                  href={~p"/wheel?#{[voting_session_id: @selected_session.id]}"}
+                  target="_blank"
+                  rel="noopener"
+                  class="btn"
+                >
+                  Open wheel <.icon name="hero-arrow-top-right-on-square" class="size-4" />
+                </.link>
                 <.button id="manage-twitch" href={~p"/settings/twitch"}>
                   Manage Twitch
                 </.button>
@@ -299,7 +309,8 @@ defmodule BacklogWheelWeb.VotingSessionLive.Index do
                   <.button
                     :if={@lifecycle.primary_action == :spin}
                     id="spin-selected-voting-session"
-                    navigate={~p"/wheel?#{[voting_session_id: @selected_session.id]}"}
+                    phx-click="spin"
+                    phx-disable-with="Starting spin…"
                     variant="primary"
                   >
                     Spin these games
@@ -388,7 +399,8 @@ defmodule BacklogWheelWeb.VotingSessionLive.Index do
                     </p>
                     <.button
                       id="spin-selected-voting-session"
-                      navigate={~p"/wheel?#{[voting_session_id: @selected_session.id]}"}
+                      phx-click="spin"
+                      phx-disable-with="Starting spin…"
                     >
                       Spin now
                     </.button>
@@ -675,6 +687,13 @@ defmodule BacklogWheelWeb.VotingSessionLive.Index do
     {:noreply, push_patch(socket, to: ~p"/voting?#{[session_id: id]}")}
   end
 
+  def handle_event("spin", _params, socket) do
+    case Spin.start(socket.assigns.selected_session) do
+      :ok -> {:noreply, socket}
+      {:error, message} -> {:noreply, socket |> put_flash(:error, message) |> refresh()}
+    end
+  end
+
   def handle_event("set_status", %{"status" => status}, socket) do
     result =
       if status in ["draft", "locked", "completed", "closed", "cancelled"] do
@@ -819,6 +838,10 @@ defmodule BacklogWheelWeb.VotingSessionLive.Index do
     else
       {:noreply, socket}
     end
+  end
+
+  def handle_info({:voting_session_spin_started, %{"votingSessionId" => id}}, socket) do
+    handle_info({:voting_session_changed, id}, socket)
   end
 
   defp refresh(socket) do
@@ -1203,7 +1226,8 @@ defmodule BacklogWheelWeb.VotingSessionLive.Index do
     |> Enum.reject(&(&1 == primary_action))
   end
 
-  defp available_secondary_actions(%{selected_session: %{status: "draft"}}), do: [:populate_pool]
+  defp available_secondary_actions(%{selected_session: %{status: "draft"}, pool_size: size}),
+    do: maybe_add([:populate_pool], :spin_manually, size > 0)
 
   defp available_secondary_actions(%{selected_session: %{status: "open"}} = assigns) do
     []
@@ -1211,7 +1235,7 @@ defmodule BacklogWheelWeb.VotingSessionLive.Index do
     |> maybe_add(:start_twitch_voting, assigns.can_start_twitch_voting?)
     |> maybe_add(:remove_twitch_rewards, assigns.twitch_connected? && assigns.has_twitch_rewards?)
     |> maybe_add(:ready_to_spin, is_nil(assigns.voting_session_pool_hint))
-    |> maybe_add(:spin_manually, is_nil(assigns.voting_session_pool_hint))
+    |> maybe_add(:spin_manually, assigns.pool_size > 0)
   end
 
   defp available_secondary_actions(%{selected_session: %{status: "locked"}}),

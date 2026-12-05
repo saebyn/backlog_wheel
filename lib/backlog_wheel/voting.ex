@@ -113,6 +113,17 @@ defmodule BacklogWheel.Voting do
   end
 
   @doc """
+  Finds the requested wheel session within a community, defaulting to its latest session.
+  """
+  def session_for_wheel(%Community{} = community, preferred_id) do
+    sessions = where(VotingSession, [s], s.community_id == ^community.id)
+    preferred = if preferred_id, do: Repo.get(sessions, preferred_id)
+
+    preferred ||
+      Repo.one(from s in sessions, order_by: [desc: s.inserted_at, desc: s.id], limit: 1)
+  end
+
+  @doc """
   Returns enabled Wheel Formats for a community.
   """
   def list_wheel_formats(%Community{} = community) do
@@ -615,7 +626,14 @@ defmodule BacklogWheel.Voting do
   def list_voting_session_wheel_entries(%VotingSession{} = voting_session) do
     voting_session
     |> reload_voting_session!()
-    |> Map.fetch!(:voting_session_games)
+    |> weighted_wheel_entries()
+  end
+
+  @doc """
+  Builds wheel entries from a session loaded with its pool and vote totals.
+  """
+  def weighted_wheel_entries(%VotingSession{voting_session_games: pool}) when is_list(pool) do
+    pool
     |> Enum.map(fn pool_item ->
       %{
         pool_item: pool_item,
@@ -634,8 +652,10 @@ defmodule BacklogWheel.Voting do
   """
   def spin_voting_session_wheel(%VotingSession{} = voting_session) do
     with {:ok, session} <- freeze_for_spin(voting_session),
-         {:ok, result} <- reconcile_and_spin(session) do
-      result
+         {:ok, outcome} <- reconcile_and_spin(session),
+         {:ok, result} <- outcome do
+      broadcast_voting_session_spin_started(session.id, result.spin_payload)
+      {:ok, result}
     end
   end
 
@@ -707,7 +727,6 @@ defmodule BacklogWheel.Voting do
 
             spin = Repo.preload(spin, :game)
             payload = spin_start_payload(spin, snapshot)
-            broadcast_voting_session_spin_started(voting_session.id, payload)
 
             {:ok, %{game: entry.game, spin: spin, entry: entry, spin_payload: payload}}
 

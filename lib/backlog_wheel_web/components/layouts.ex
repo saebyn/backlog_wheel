@@ -38,6 +38,8 @@ defmodule BacklogWheelWeb.Layouts do
 
   attr :wide, :boolean, default: false, doc: "use the full viewport width for the content"
 
+  attr :navigation, :boolean, default: true, doc: "show the application navigation"
+
   slot :inner_block, required: true
 
   def app(assigns) do
@@ -47,7 +49,10 @@ defmodule BacklogWheelWeb.Layouts do
     <div id="app-theme" class="theme-scope" style={@theme_style}>
       <div class="atmospheric-shell" aria-hidden="true" />
 
-      <header class="navbar sticky top-0 z-30 border-b border-base-content/10 bg-base-100/70 px-4 shadow-sm backdrop-blur-xl sm:px-6 lg:px-8">
+      <header
+        :if={@navigation}
+        class="navbar sticky top-0 z-30 border-b border-base-content/10 bg-base-100/70 px-4 shadow-sm backdrop-blur-xl sm:px-6 lg:px-8"
+      >
         <div class="flex-1">
           <.link
             navigate={if(@current_user, do: ~p"/dashboard", else: ~p"/")}
