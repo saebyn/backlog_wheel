@@ -285,9 +285,16 @@ defmodule BacklogWheel.Voting do
             description: wheel_format.default_session_description
           })
 
-        {:ok, _pool_items} = populate_session_from_wheel_format(session, wheel_format)
-        session
+        {session, insert_wheel_format_pool(session, wheel_format)}
       end)
+      |> case do
+        {:ok, {session, pool_items}} ->
+          broadcast_pool_change({:ok, pool_items}, session.id)
+          {:ok, session}
+
+        {:error, _reason} = error ->
+          error
+      end
     else
       {:error, :wheel_format_not_in_community}
     end
@@ -471,24 +478,34 @@ defmodule BacklogWheel.Voting do
   end
 
   defp insert_numbered_session_game(voting_session, game, attrs) do
-    session =
-      VotingSession
-      |> where([session], session.id == ^voting_session.id)
-      |> lock("FOR UPDATE")
-      |> Repo.one!()
+    session = lock_session_for_numbering!(voting_session)
+    pool_item = insert_pool_game(session, game, session.next_option_number, attrs)
+    update_next_option_number!(session, session.next_option_number + 1)
+    pool_item
+  end
 
+  defp lock_session_for_numbering!(voting_session) do
+    VotingSession
+    |> where([session], session.id == ^voting_session.id)
+    |> lock("FOR UPDATE")
+    |> Repo.one!()
+  end
+
+  defp update_next_option_number!(session, next_option_number) do
+    session
+    |> Ecto.Changeset.change(next_option_number: next_option_number)
+    |> Repo.update!()
+  end
+
+  defp insert_pool_game(session, game, option_number, attrs) do
     case %VotingSessionGame{
            voting_session_id: session.id,
            game_id: game.id,
-           option_number: session.next_option_number
+           option_number: option_number
          }
          |> VotingSessionGame.changeset(attrs)
          |> Repo.insert() do
       {:ok, pool_item} ->
-        session
-        |> Ecto.Changeset.change(next_option_number: session.next_option_number + 1)
-        |> Repo.update!()
-
         pool_item
 
       {:error, changeset} ->
@@ -884,16 +901,10 @@ defmodule BacklogWheel.Voting do
   Populates a voting session pool from the current wheel-eligible games.
   """
   def populate_session_from_wheel_candidates(%VotingSession{} = voting_session) do
-    existing_game_ids = existing_session_game_ids(voting_session) |> MapSet.new()
-
-    voting_session
-    |> list_populatable_wheel_games()
-    |> Enum.reject(&MapSet.member?(existing_game_ids, &1.id))
-    |> Enum.map(fn game ->
-      {:ok, voting_session_game} = add_game_to_session(voting_session, game)
-      voting_session_game
+    Repo.transaction(fn ->
+      insert_session_pool(voting_session, &list_populatable_wheel_games/1, %{})
     end)
-    |> then(&{:ok, &1})
+    |> broadcast_pool_change(voting_session.id)
   end
 
   @doc """
@@ -903,20 +914,39 @@ defmodule BacklogWheel.Voting do
         %VotingSession{} = voting_session,
         %WheelFormat{} = wheel_format
       ) do
-    existing_game_ids = existing_session_game_ids(voting_session) |> MapSet.new()
-    base_weight = wheel_format_base_weight(wheel_format)
-
-    voting_session
-    |> list_populatable_format_games(wheel_format)
-    |> Enum.reject(&MapSet.member?(existing_game_ids, &1.id))
-    |> Enum.map(fn game ->
-      {:ok, voting_session_game} =
-        add_game_to_session(voting_session, game, %{base_weight: base_weight})
-
-      voting_session_game
-    end)
-    |> then(&{:ok, &1})
+    Repo.transaction(fn -> insert_wheel_format_pool(voting_session, wheel_format) end)
+    |> broadcast_pool_change(voting_session.id)
   end
+
+  defp insert_wheel_format_pool(voting_session, wheel_format) do
+    insert_session_pool(voting_session, &list_populatable_format_games(&1, wheel_format), %{
+      base_weight: wheel_format_base_weight(wheel_format)
+    })
+  end
+
+  defp insert_session_pool(voting_session, list_candidates, attrs) do
+    session = lock_session_for_numbering!(voting_session)
+    existing_game_ids = session |> existing_session_game_ids() |> MapSet.new()
+
+    pool_items =
+      session
+      |> list_candidates.()
+      |> Enum.reject(&MapSet.member?(existing_game_ids, &1.id))
+      |> Enum.with_index(session.next_option_number)
+      |> Enum.map(fn {game, number} -> insert_pool_game(session, game, number, attrs) end)
+
+    if pool_items != [] do
+      update_next_option_number!(session, session.next_option_number + length(pool_items))
+    end
+
+    pool_items
+  end
+
+  defp broadcast_pool_change({:ok, [_ | _]} = result, id) do
+    broadcast_voting_session_change(result, id)
+  end
+
+  defp broadcast_pool_change(result, _id), do: result
 
   defp get_existing_external_vote(attrs) do
     source = Map.get(attrs, :source) || Map.get(attrs, "source")

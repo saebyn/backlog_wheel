@@ -454,6 +454,29 @@ defmodule BacklogWheel.VotingTest do
       refute Enum.any?(voting_session.voting_session_games, &(&1.game_id == excluded_game.id))
     end
 
+    test "populating a 369-game pool sends subscribers one update for the complete pool" do
+      community = community_fixture()
+      session = voting_session_fixture(%{community: community})
+      session_id = session.id
+      steam_games = for n <- 1..369, do: %{appid: n, name: "Steam game #{n}"}
+      assert {:ok, %{imported: 369}} = Backlog.import_steam_games(community, steam_games)
+      assert :ok = Voting.subscribe_to_voting_session(session)
+
+      assert {:ok, added} = Voting.populate_session_from_wheel_candidates(session)
+      assert length(added) == 369
+      assert_received {:voting_session_changed, ^session_id}
+      refute_received {:voting_session_changed, ^session_id}
+
+      assert %{voting_session_games: pool} = Voting.get_voting_session!(community, session_id)
+      assert Enum.map(pool, & &1.option_number) == Enum.to_list(1..369)
+
+      assert {:ok, []} = Voting.populate_session_from_wheel_candidates(session)
+      refute_received {:voting_session_changed, ^session_id}
+
+      next_game = game_fixture(%{community: community})
+      assert {:ok, %{option_number: 370}} = Voting.add_game_to_session(session, next_game)
+    end
+
     test "populate_session_from_wheel_candidates/1 avoids duplicate pool games" do
       community = community_fixture()
       voting_session = voting_session_fixture(%{community: community})
