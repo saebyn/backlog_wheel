@@ -775,10 +775,8 @@ defmodule BacklogWheelWeb.VotingSessionLive.Index do
     {:ok, pool_items} =
       Voting.populate_session_from_wheel_candidates(socket.assigns.selected_session)
 
-    {:noreply,
-     socket
-     |> put_flash(:info, "Added #{length(pool_items)} wheel games")
-     |> refresh()}
+    # The pool update arrives through the session subscription.
+    {:noreply, put_flash(socket, :info, "Added #{length(pool_items)} wheel games")}
   end
 
   def handle_event("add_pool_game", %{"id" => id}, socket) do
