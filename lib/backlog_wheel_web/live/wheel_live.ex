@@ -132,38 +132,84 @@ defmodule BacklogWheelWeb.WheelLive do
             </div>
           </div>
 
-          <aside class="flex flex-col gap-4 rounded-[2rem] border border-base-300 bg-base-100 p-5 shadow-xl">
-            <.header>
-              Voting Wheel
-              <:subtitle>Thirty-second spin from the selected voting session.</:subtitle>
-              <:actions>
-                <.button navigate={~p"/voting"}>Manage voting</.button>
-              </:actions>
-            </.header>
-
+          <aside class="flex min-w-0 flex-col gap-4 rounded-[2rem] border border-base-300 bg-base-100 p-5 shadow-xl">
             <section
-              id="wheel-session-selector"
-              class="space-y-2 rounded-2xl border border-base-300 bg-base-200 p-4"
+              id="wheel-weight-summary"
+              class="group space-y-2"
+              aria-labelledby="wheel-candidates-heading"
             >
-              <h2 class="text-lg font-bold">Voting session</h2>
-              <p :if={@voting_sessions == []} class="text-sm text-base-content/70">
+              <h1 id="wheel-candidates-heading" class="flex items-baseline gap-2 text-xl font-bold">
+                Candidates
+                <span class="text-sm font-medium tabular-nums text-base-content/70">
+                  {@candidate_count}
+                </span>
+              </h1>
+
+              <p :if={!@selected_session} class="text-sm text-base-content/70">
                 Create a voting session before spinning the wheel.
               </p>
-              <div :if={@voting_sessions != []} class="space-y-2">
-                <button
-                  :for={session <- @voting_sessions}
-                  id={"select-wheel-session-#{session.id}"}
-                  type="button"
-                  phx-click="select_session"
-                  phx-value-id={session.id}
-                  class={wheel_session_button_class(session, @selected_session)}
+              <p :if={@selected_session && @candidate_count == 0} class="text-sm text-base-content/70">
+                No eligible candidates in this session.
+              </p>
+
+              <div
+                :if={@candidate_count > 0}
+                id="wheel-candidate-scroll"
+                role="region"
+                aria-labelledby="wheel-candidates-heading"
+                tabindex="0"
+                class="max-h-[min(52dvh,32rem)] overflow-y-auto rounded-lg border border-base-content/15 focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <table
+                  id="wheel-weighted-candidates"
+                  aria-label="Candidate weights"
+                  class="w-full text-left"
                 >
-                  <span class="font-semibold">Session #{session.id}</span>
-                  <span class="badge badge-ghost capitalize">{session.status}</span>
-                  <span class="text-xs text-base-content/60">
-                    {length(session.voting_session_games)} games
-                  </span>
-                </button>
+                  <thead class="sticky top-0 bg-base-200 text-xs font-semibold text-base-content/75">
+                    <tr>
+                      <th scope="col" class="px-2 py-1.5">Option</th>
+                      <th scope="col" class="py-1.5">Game</th>
+                      <th scope="col" class="px-2 py-1.5 text-right">Weight</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-base-content/10">
+                    <tr
+                      :for={candidate <- @candidates}
+                      :key={candidate.pool_item.id}
+                      id={"wheel-candidate-#{candidate.pool_item.id}"}
+                    >
+                      <td
+                        id={"wheel-candidate-option-#{candidate.pool_item.id}"}
+                        class="w-px whitespace-nowrap px-2 py-2 align-top font-bold tabular-nums"
+                      >
+                        #{candidate.pool_item.option_number}
+                      </td>
+                      <th
+                        scope="row"
+                        class="py-2 text-base font-semibold leading-snug [overflow-wrap:anywhere]"
+                      >
+                        {candidate.title}
+                        <span class="hidden text-xs font-normal text-base-content/70 group-has-checked:block">
+                          Starting votes {candidate.base_weight} + channel point votes {candidate.channel_point_vote_total}
+                        </span>
+                      </th>
+                      <td class="w-px px-2 py-2 text-right align-top font-semibold tabular-nums">
+                        {candidate.weight}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div :if={@candidate_count > 0} id="wheel-breakdown-toggle" phx-update="ignore">
+                <.input
+                  id="wheel-show-breakdown"
+                  type="checkbox"
+                  name="show_breakdown"
+                  checked={false}
+                  label="Show vote breakdown"
+                  class="size-4 accent-primary"
+                  aria-controls="wheel-weighted-candidates"
+                />
               </div>
             </section>
 
@@ -176,46 +222,6 @@ defmodule BacklogWheelWeb.WheelLive do
             >
               {if @spinning?, do: "Spinning...", else: "Spin Wheel"}
             </.button>
-
-            <.wheel_volume id="wheel-volume" />
-
-            <section
-              :if={@selected_session}
-              id="wheel-weight-summary"
-              class="space-y-2 rounded-2xl border border-base-300 bg-base-200 p-4"
-            >
-              <h2 class="text-lg font-bold">Vote Totals</h2>
-              <div id="wheel-weighted-candidates" class="space-y-2">
-                <div
-                  :for={candidate <- @candidates}
-                  id={"wheel-candidate-#{candidate.pool_item.id}"}
-                  class="rounded-xl bg-base-100 p-3"
-                >
-                  <div class="flex items-center justify-between gap-3">
-                    <div class="flex min-w-0 items-center gap-3">
-                      <span
-                        id={"wheel-candidate-option-#{candidate.pool_item.id}"}
-                        class="inline-flex min-w-10 shrink-0 items-center justify-center rounded-lg bg-primary/15 px-2 py-1 text-sm font-black text-primary"
-                      >
-                        #{candidate.pool_item.option_number}
-                      </span>
-                      <p class="min-w-0 break-words font-semibold leading-tight">{candidate.title}</p>
-                    </div>
-                    <p class="shrink-0 text-sm font-black text-primary">{candidate.weight}</p>
-                  </div>
-                  <div class="mt-2 h-2 overflow-hidden rounded-full bg-base-300">
-                    <div
-                      class="h-full rounded-full bg-primary"
-                      style={"width: #{candidate_weight_percent(candidate, @total_weight)}%"}
-                    >
-                    </div>
-                  </div>
-                  <p class="mt-1 text-xs text-base-content/60">
-                    Starting votes {candidate.base_weight} + channel point votes {candidate.channel_point_vote_total}
-                  </p>
-                </div>
-              </div>
-            </section>
 
             <div
               :if={@spinning?}
@@ -238,8 +244,34 @@ defmodule BacklogWheelWeb.WheelLive do
               <p class="mt-2 text-base-content/70">Recorded in spin history.</p>
             </div>
 
-            <section class="min-h-0 flex-1 space-y-3">
-              <h2 class="text-xl font-bold">Recent Spins</h2>
+            <section id="wheel-session-selector" class="space-y-1">
+              <.form
+                :if={@selected_session}
+                for={%{}}
+                id="wheel-session-form"
+                phx-change="select_session"
+              >
+                <.input
+                  id="wheel-session"
+                  name="id"
+                  type="select"
+                  label="Voting session"
+                  value={@selected_session.id}
+                  options={Enum.map(@voting_sessions, &session_option/1)}
+                />
+              </.form>
+              <.link navigate={~p"/voting"} class="text-sm font-semibold underline underline-offset-4">
+                Manage voting
+              </.link>
+            </section>
+
+            <details id="wheel-sound-settings" phx-mounted={JS.ignore_attributes("open")}>
+              <summary class="cursor-pointer py-1 font-semibold">Sound</summary>
+              <.wheel_volume id="wheel-volume" />
+            </details>
+
+            <details id="wheel-recent-spins" phx-mounted={JS.ignore_attributes("open")}>
+              <summary class="cursor-pointer py-1 font-semibold">Recent spins</summary>
               <div id="spin-history" class="space-y-2">
                 <p :if={@recent_spins == []} class="rounded-xl bg-base-200 p-4 text-base-content/70">
                   No spins yet.
@@ -257,7 +289,7 @@ defmodule BacklogWheelWeb.WheelLive do
                   </p>
                 </div>
               </div>
-            </section>
+            </details>
           </aside>
         </div>
 
@@ -545,19 +577,11 @@ defmodule BacklogWheelWeb.WheelLive do
   defp winner_center_degrees(nil), do: 0
   defp winner_center_degrees(candidate), do: (candidate.start_degrees + candidate.end_degrees) / 2
 
-  defp candidate_weight_percent(_candidate, 0), do: "0.0"
-
-  defp candidate_weight_percent(candidate, total_weight) do
-    (candidate.weight / total_weight * 100)
-    |> point()
-  end
-
-  defp wheel_session_button_class(session, selected_session) do
-    [
-      "flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md",
-      selected_session && session.id == selected_session.id && "border-primary bg-primary/10",
-      (!selected_session || session.id != selected_session.id) && "border-base-300 bg-base-100"
-    ]
+  defp session_option(session) do
+    title = session.title || "Session"
+    count = length(session.voting_session_games)
+    games = if count == 1, do: "1 game", else: "#{count} games"
+    {"#{title} ##{session.id} · #{session.status} · #{games}", session.id}
   end
 
   defp label_size(count) when count <= 8, do: "3.2"
