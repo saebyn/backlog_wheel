@@ -22,18 +22,19 @@ defmodule BacklogWheelWeb.WheelLive do
       flash={@flash}
       current_user={@current_user}
       current_community={@current_community}
+      navigation={false}
       wide
     >
-      <section id="wheel-page" class="min-h-[calc(100vh-7rem)] overflow-hidden">
-        <div class="grid min-h-[calc(100vh-7rem)] gap-6 lg:grid-cols-[1fr_22rem] lg:items-start">
+      <section id="wheel-page" aria-label="Voting wheel">
+        <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
           <div
             id="roulette-wheel-hook"
             phx-hook="RouletteWheel"
             data-voting-session-id={@selected_session && @selected_session.id}
             data-initial-rotation={@initial_rotation}
-            class="relative flex min-h-[70vh] items-center justify-center overflow-hidden rounded-[2rem] border border-base-300 bg-radial-[at_50%_50%] from-base-100 via-base-200 to-base-300 shadow-2xl lg:sticky lg:top-24"
+            class="relative flex min-w-0 items-center justify-center overflow-hidden p-5 lg:h-[calc(100dvh-3rem)] lg:p-8 rounded-[2rem] border border-base-300 bg-radial-[at_50%_50%] from-base-100 via-base-200 to-base-300 shadow-2xl"
           >
-            <div class="relative aspect-square w-[min(92vw,calc(100vh-9rem))] max-w-[78rem] rounded-full will-change-transform">
+            <div class="relative aspect-square w-[min(100%,calc(100dvh-7rem))] max-w-[78rem] rounded-full will-change-transform">
               <div class="pointer-events-none absolute left-1/2 top-0 z-20 -translate-x-1/2 -translate-y-5">
                 <div
                   data-wheel-pointer
@@ -119,229 +120,86 @@ defmodule BacklogWheelWeb.WheelLive do
               </svg>
             </div>
 
-            <div class="pointer-events-none absolute inset-x-0 bottom-6 z-10 flex justify-center px-4">
-              <div class="rounded-full border border-white/20 bg-black/50 px-5 py-3 text-center text-white shadow-xl backdrop-blur">
-                <p class="text-xs font-semibold uppercase tracking-[0.24em] text-white/70">
-                  Candidates
-                </p>
-                <p id="wheel-candidate-count" class="text-3xl font-black">{@candidate_count}</p>
-                <p id="wheel-total-weight" class="text-xs font-semibold text-white/70">
-                  Total weight: {@total_weight}
-                </p>
-              </div>
-            </div>
+            <button
+              id="wheel-audio-settings"
+              type="button"
+              commandfor="wheel-audio-dialog"
+              command="show-modal"
+              aria-label="Audio settings"
+              aria-haspopup="dialog"
+              title="Audio settings"
+              class="absolute right-3 top-3 grid size-10 place-items-center rounded-full bg-base-100/90 text-base-content shadow-sm hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <.icon name="hero-cog-6-tooth" class="size-5" />
+            </button>
           </div>
 
-          <aside class="flex min-w-0 flex-col gap-4 rounded-[2rem] border border-base-300 bg-base-100 p-5 shadow-xl">
-            <section
-              id="wheel-weight-summary"
-              class="group space-y-2"
-              aria-labelledby="wheel-candidates-heading"
+          <aside
+            aria-label="Wheel items"
+            class="min-w-0 rounded-2xl border border-base-300 bg-base-100 px-3 shadow-sm"
+          >
+            <p :if={@candidates == []} id="wheel-empty" class="px-2 py-4 text-base-content/70">
+              No items on this wheel.
+            </p>
+            <ol
+              :if={@candidates != []}
+              id="wheel-items"
+              aria-label="Wheel items"
+              tabindex="0"
+              class="max-h-[50dvh] divide-y divide-base-content/10 overflow-y-auto py-1 focus-visible:outline-2 focus-visible:outline-primary lg:max-h-[calc(100dvh-3rem-2px)]"
             >
-              <h1 id="wheel-candidates-heading" class="flex items-baseline gap-2 text-xl font-bold">
-                Candidates
-                <span class="text-sm font-medium tabular-nums text-base-content/70">
-                  {@candidate_count}
+              <li
+                :for={{candidate, index} <- Enum.with_index(@candidates)}
+                :key={candidate.pool_item.id}
+                id={"wheel-candidate-#{candidate.pool_item.id}"}
+                value={candidate.pool_item.option_number}
+                class={[
+                  "flex items-baseline gap-3 px-2 py-2 font-semibold",
+                  @winner_item_id == candidate.pool_item.id && "rounded-md bg-primary/15"
+                ]}
+              >
+                <span
+                  aria-hidden="true"
+                  style={"background-color: #{wheel_color(index)}"}
+                  class="size-2 shrink-0 self-center rounded-full"
+                />
+                <span class="shrink-0 tabular-nums text-base-content/75">
+                  #{candidate.pool_item.option_number}
                 </span>
-              </h1>
-
-              <p :if={!@selected_session} class="text-sm text-base-content/70">
-                Create a voting session before spinning the wheel.
-              </p>
-              <p :if={@selected_session && @candidate_count == 0} class="text-sm text-base-content/70">
-                No eligible candidates in this session.
-              </p>
-
-              <div
-                :if={@candidate_count > 0}
-                id="wheel-candidate-scroll"
-                role="region"
-                aria-labelledby="wheel-candidates-heading"
-                tabindex="0"
-                class="max-h-[min(52dvh,32rem)] overflow-y-auto rounded-lg border border-base-content/15 focus-visible:outline-2 focus-visible:outline-primary"
-              >
-                <table
-                  id="wheel-weighted-candidates"
-                  aria-label="Candidate weights"
-                  class="w-full text-left"
+                <span class="min-w-0 grow [overflow-wrap:anywhere]">{candidate.title}</span>
+                <span
+                  :if={@winner_item_id == candidate.pool_item.id}
+                  id="wheel-winner"
+                  phx-hook=".WheelWinner"
+                  class="shrink-0 self-center"
                 >
-                  <thead class="sticky top-0 bg-base-200 text-xs font-semibold text-base-content/75">
-                    <tr>
-                      <th scope="col" class="px-2 py-1.5">Option</th>
-                      <th scope="col" class="py-1.5">Game</th>
-                      <th scope="col" class="px-2 py-1.5 text-right">Weight</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-base-content/10">
-                    <tr
-                      :for={candidate <- @candidates}
-                      :key={candidate.pool_item.id}
-                      id={"wheel-candidate-#{candidate.pool_item.id}"}
-                    >
-                      <td
-                        id={"wheel-candidate-option-#{candidate.pool_item.id}"}
-                        class="w-px whitespace-nowrap px-2 py-2 align-top font-bold tabular-nums"
-                      >
-                        #{candidate.pool_item.option_number}
-                      </td>
-                      <th
-                        scope="row"
-                        class="py-2 text-base font-semibold leading-snug [overflow-wrap:anywhere]"
-                      >
-                        {candidate.title}
-                        <span class="hidden text-xs font-normal text-base-content/70 group-has-checked:block">
-                          Starting votes {candidate.base_weight} + channel point votes {candidate.channel_point_vote_total}
-                        </span>
-                      </th>
-                      <td class="w-px px-2 py-2 text-right align-top font-semibold tabular-nums">
-                        {candidate.weight}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-              <div :if={@candidate_count > 0} id="wheel-breakdown-toggle" phx-update="ignore">
-                <.input
-                  id="wheel-show-breakdown"
-                  type="checkbox"
-                  name="show_breakdown"
-                  checked={false}
-                  label="Show vote breakdown"
-                  class="size-4 accent-primary"
-                  aria-controls="wheel-weighted-candidates"
-                />
-              </div>
-            </section>
-
-            <.button
-              id="spin-wheel-button"
-              variant="primary"
-              phx-click="spin"
-              disabled={!@selected_session || @candidate_count == 0 || @spinning?}
-              class="btn btn-primary btn-lg w-full"
-            >
-              {if @spinning?, do: "Spinning...", else: "Spin Wheel"}
-            </.button>
-
-            <div
-              :if={@spinning?}
-              id="wheel-spinning"
-              class="rounded-2xl border border-primary/30 bg-primary/10 p-4 text-center"
-            >
-              <p class="text-sm font-semibold uppercase tracking-[0.2em] text-primary">Spinning</p>
-              <p class="mt-2 text-base-content/70">Winner reveals after the wheel lands.</p>
-            </div>
-
-            <div
-              :if={@selected_game}
-              id="wheel-result"
-              class="rounded-2xl border border-primary/30 bg-primary/10 p-5 text-center shadow-sm"
-            >
-              <p class="text-sm font-semibold uppercase tracking-[0.2em] text-primary">
-                Selected Game
-              </p>
-              <h2 class="mt-3 text-3xl font-black tracking-tight">{@selected_game.title}</h2>
-              <p class="mt-2 text-base-content/70">Recorded in spin history.</p>
-            </div>
-
-            <section id="wheel-session-selector" class="space-y-1">
-              <.form
-                :if={@selected_session}
-                for={%{}}
-                id="wheel-session-form"
-                phx-change="select_session"
-              >
-                <.input
-                  id="wheel-session"
-                  name="id"
-                  type="select"
-                  label="Voting session"
-                  value={@selected_session.id}
-                  options={Enum.map(@voting_sessions, &session_option/1)}
-                />
-              </.form>
-              <.link navigate={~p"/voting"} class="text-sm font-semibold underline underline-offset-4">
-                Manage voting
-              </.link>
-            </section>
-
-            <details id="wheel-sound-settings" phx-mounted={JS.ignore_attributes("open")}>
-              <summary class="cursor-pointer py-1 font-semibold">Sound</summary>
-              <.wheel_volume id="wheel-volume" />
-            </details>
-
-            <details id="wheel-recent-spins" phx-mounted={JS.ignore_attributes("open")}>
-              <summary class="cursor-pointer py-1 font-semibold">Recent spins</summary>
-              <div id="spin-history" class="space-y-2">
-                <p :if={@recent_spins == []} class="rounded-xl bg-base-200 p-4 text-base-content/70">
-                  No spins yet.
-                </p>
-                <div
-                  :for={spin <- @recent_spins}
-                  id={"spin-#{spin.id}"}
-                  class="rounded-xl bg-base-200 p-4"
-                >
-                  <p class="font-semibold leading-tight">{spin.game.title}</p>
-                  <p class="mt-1 text-sm text-base-content/60">
-                    <span title={format_utc_datetime(spin.spun_at)}>
-                      {format_datetime_with_age(spin.spun_at)}
-                    </span>
-                  </p>
-                </div>
-              </div>
-            </details>
+                  <.icon name="hero-trophy" class="size-5" />
+                  <span class="sr-only">Winner</span>
+                </span>
+              </li>
+            </ol>
           </aside>
         </div>
 
-        <div
-          :if={@selected_game}
-          id="wheel-winner-modal"
-          class="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-6 backdrop-blur-md"
+        <dialog
+          id="wheel-audio-dialog"
+          aria-labelledby="wheel-audio-title"
+          phx-mounted={JS.ignore_attributes("open")}
+          class="fixed inset-0 m-auto w-[min(22rem,90vw)] space-y-4 rounded-2xl border border-base-300 bg-base-100 p-5 text-base-content shadow-xl backdrop:bg-black/55"
         >
-          <div class="relative max-w-2xl overflow-hidden rounded-[2rem] border border-white/20 bg-base-100 p-8 text-center shadow-2xl">
-            <button
-              id="dismiss-winner-modal"
-              type="button"
-              phx-click="dismiss_winner"
-              class="btn btn-circle btn-ghost absolute right-3 top-3"
-              aria-label="Dismiss winner"
-            >
-              <.icon name="hero-x-mark" class="size-5" />
-            </button>
-            <div class="absolute inset-x-0 top-0 h-2 bg-gradient-to-r from-orange-500 via-fuchsia-500 to-cyan-400">
-            </div>
-            <p class="text-sm font-black uppercase tracking-[0.35em] text-primary">
-              Winner
-            </p>
-            <div class="mx-auto mt-6 flex size-28 items-center justify-center overflow-hidden rounded-3xl border border-base-300 bg-base-200 shadow-lg">
-              <img
-                :if={@selected_game.image_url}
-                src={@selected_game.image_url}
-                alt={@selected_game.title}
-                class="h-full w-full object-cover"
-              />
-              <.icon
-                :if={!@selected_game.image_url}
-                name="hero-trophy"
-                class="size-14 text-primary"
-              />
-            </div>
-            <h2 class="mt-6 text-5xl font-black tracking-tight text-balance">
-              {@selected_game.title}
-            </h2>
-            <p class="mt-4 text-lg text-base-content/70">
-              The wheel has spoken. Spin recorded in history.
-            </p>
-            <.link
-              :if={@selected_spin_id}
-              id="winner-modal-recap-link"
-              navigate={~p"/history/#{@selected_spin_id}"}
-              class="btn btn-primary mt-6"
-            >
-              View Spin Recap
-            </.link>
-          </div>
-        </div>
+          <h1 id="wheel-audio-title" class="text-lg font-semibold">Audio settings</h1>
+          <.wheel_volume id="wheel-volume" />
+          <form method="dialog" class="text-right">
+            <button id="close-wheel-audio" class="btn">Done</button>
+          </form>
+        </dialog>
+        <script :type={Phoenix.LiveView.ColocatedHook} name=".WheelWinner">
+          export default {
+            mounted() {
+              this.el.closest("li").scrollIntoView({block: "nearest", container: "nearest"})
+            }
+          }
+        </script>
       </section>
     </Layouts.app>
     """
@@ -349,134 +207,64 @@ defmodule BacklogWheelWeb.WheelLive do
 
   @impl true
   def mount(params, _session, socket) do
+    community = socket.assigns.current_community
+
+    session = Voting.session_for_wheel(community, selected_session_id_from_params(params))
+
+    if connected?(socket) && session, do: Voting.subscribe_to_voting_session(session)
+
     {:ok,
      socket
      |> assign(:page_title, "Wheel")
-     |> assign(:selected_session_id, selected_session_id_from_params(params))
-     |> assign(:subscribed_voting_session_id, nil)
-     |> assign(:selected_game, nil)
-     |> assign(:selected_spin_id, nil)
-     |> assign(:pending_game, nil)
-     |> assign(:pending_spin_id, nil)
-     |> assign(:spinning?, false)
-     |> refresh_wheel()}
+     |> assign(:selected_session, session)
+     |> assign(:initial_rotation, initial_rotation(community, session))
+     |> assign(:pending_spin, nil)
+     |> assign(:winner_item_id, nil)
+     |> refresh_candidates()}
   end
 
   @impl true
-  def handle_event("spin", _params, socket) do
-    if is_nil(socket.assigns.selected_session) do
-      {:noreply, put_flash(socket, :error, "Create or select a voting session before spinning")}
-    else
-      spin_selected_session(socket)
-    end
-  end
-
-  def handle_event("select_session", %{"id" => id}, socket) do
-    {:noreply, socket |> assign(:selected_session_id, String.to_integer(id)) |> refresh_wheel()}
-  end
-
-  @impl true
-  def handle_event("spin_finished", %{"spinId" => spin_id}, socket) do
-    if socket.assigns.pending_spin_id == spin_id do
-      game = socket.assigns.pending_game
-
-      {:noreply,
-       socket
-       |> assign(:selected_game, game)
-       |> assign(:selected_spin_id, spin_id)
-       |> assign(:pending_game, nil)
-       |> assign(:pending_spin_id, nil)
-       |> assign(:spinning?, false)
-       |> refresh_wheel()}
-    else
-      {:noreply, socket}
-    end
-  end
-
-  @impl true
-  def handle_event("dismiss_winner", _params, socket) do
-    {:noreply, assign(socket, :selected_game, nil)}
-  end
-
-  @impl true
-  def handle_info({:voting_session_changed, id}, socket) do
-    if socket.assigns.selected_session_id == id do
-      {:noreply, refresh_wheel(socket)}
-    else
-      {:noreply, socket}
-    end
-  end
-
-  def handle_info({:voting_session_spin_started, %{"votingSessionId" => id} = payload}, socket) do
-    if socket.assigns.selected_session_id == id do
-      socket = push_event(socket, "roulette:spin", payload)
-
-      {:noreply,
-       socket
-       |> assign(:selected_game, nil)
-       |> assign(
-         :pending_game,
-         Backlog.get_game!(socket.assigns.current_community, payload["gameId"])
-       )
-       |> assign(:pending_spin_id, payload["spinId"])
-       |> assign(:spinning?, true)}
-    else
-      {:noreply, socket}
-    end
-  end
-
-  defp spin_selected_session(socket) do
-    case Voting.spin_voting_session_wheel(socket.assigns.selected_session) do
-      {:ok, _spin_result} ->
-        {:noreply, socket}
-
-      {:error, :no_candidates} ->
+  def handle_event("spin_finished", %{"spinId" => id}, socket) do
+    case socket.assigns.pending_spin do
+      %{id: ^id, item_id: item_id, landing_degrees: landing_degrees} ->
         {:noreply,
-         put_flash(socket, :error, "Add at least one game to the voting session before spinning")}
-
-      {:error, {:twitch_reward_cleanup_failed, _session, _reason}} ->
-        {:noreply,
-         put_flash(
-           socket,
-           :error,
-           "Voting was frozen, but the Twitch reward could not be disabled. Retry cleanup from the voting session before spinning."
+         assign(socket,
+           pending_spin: nil,
+           winner_item_id: item_id,
+           initial_rotation: normalize_degrees(360 - landing_degrees)
          )}
 
-      {:error, {:twitch_reconciliation_failed, _reason}} ->
-        {:noreply,
-         put_flash(socket, :error, "Twitch votes could not be reconciled. Retry before spinning.")}
-
-      {:error, :session_not_ready} ->
-        {:noreply, put_flash(socket, :error, "This voting session has already ended.")}
+      _ ->
+        {:noreply, socket}
     end
   end
 
-  defp refresh_wheel(socket) do
-    voting_sessions = Voting.list_voting_sessions(socket.assigns.current_community)
-    selected_session = selected_session(voting_sessions, socket.assigns.selected_session_id)
+  @impl true
+  def handle_info({:voting_session_changed, _id}, socket),
+    do: {:noreply, socket |> assign(:winner_item_id, nil) |> refresh_candidates()}
 
+  def handle_info({:voting_session_spin_started, payload}, socket) do
+    pending_spin = %{
+      id: payload["spinId"],
+      item_id: payload["votingSessionGameId"],
+      landing_degrees: payload["landingDegrees"]
+    }
+
+    {:noreply,
+     socket
+     |> refresh_candidates()
+     |> assign(winner_item_id: nil, pending_spin: pending_spin)
+     |> push_event("roulette:spin", payload)}
+  end
+
+  defp refresh_candidates(socket) do
     candidates =
-      if selected_session do
-        selected_session
-        |> Voting.list_voting_session_wheel_entries()
-        |> with_wheel_geometry()
-      else
-        []
+      case socket.assigns.selected_session do
+        nil -> []
+        session -> session |> Voting.list_voting_session_wheel_entries() |> with_wheel_geometry()
       end
 
-    socket
-    |> assign(:voting_sessions, voting_sessions)
-    |> assign(:selected_session, selected_session)
-    |> assign(:selected_session_id, selected_session && selected_session.id)
-    |> assign(:candidates, candidates)
-    |> assign(:candidate_count, length(candidates))
-    |> assign(:total_weight, total_weight(candidates))
-    |> assign(
-      :initial_rotation,
-      initial_rotation(socket.assigns.current_community, selected_session)
-    )
-    |> assign(:recent_spins, Backlog.list_recent_spins(socket.assigns.current_community, 10))
-    |> subscribe_to_selected_session()
+    assign(socket, candidates: candidates, candidate_count: length(candidates))
   end
 
   defp initial_rotation(_community, nil), do: 0
@@ -493,37 +281,14 @@ defmodule BacklogWheelWeb.WheelLive do
 
   defp normalize_degrees(degrees), do: degrees - Float.floor(degrees / 360) * 360
 
-  defp subscribe_to_selected_session(socket) do
-    if connected?(socket) &&
-         socket.assigns.subscribed_voting_session_id != socket.assigns.selected_session_id do
-      Voting.unsubscribe_from_voting_session(socket.assigns.subscribed_voting_session_id)
-
-      if socket.assigns.selected_session_id do
-        Voting.subscribe_to_voting_session(socket.assigns.selected_session_id)
-      end
-
-      assign(socket, :subscribed_voting_session_id, socket.assigns.selected_session_id)
-    else
-      socket
-    end
-  end
-
   defp selected_session_id_from_params(%{"voting_session_id" => id}) do
     case Integer.parse(id) do
-      {id, ""} -> id
+      {id, ""} when id in 1..9_223_372_036_854_775_807 -> id
       _invalid -> nil
     end
   end
 
   defp selected_session_id_from_params(_params), do: nil
-
-  defp selected_session([], _selected_session_id), do: nil
-
-  defp selected_session(sessions, nil), do: hd(sessions)
-
-  defp selected_session(sessions, selected_session_id) do
-    Enum.find(sessions, &(&1.id == selected_session_id)) || hd(sessions)
-  end
 
   defp with_wheel_geometry(candidates) do
     total_weight = total_weight(candidates)
@@ -576,13 +341,6 @@ defmodule BacklogWheelWeb.WheelLive do
 
   defp winner_center_degrees(nil), do: 0
   defp winner_center_degrees(candidate), do: (candidate.start_degrees + candidate.end_degrees) / 2
-
-  defp session_option(session) do
-    title = session.title || "Session"
-    count = length(session.voting_session_games)
-    games = if count == 1, do: "1 game", else: "#{count} games"
-    {"#{title} ##{session.id} · #{session.status} · #{games}", session.id}
-  end
 
   defp label_size(count) when count <= 8, do: "3.2"
   defp label_size(count) when count <= 16, do: "2.4"

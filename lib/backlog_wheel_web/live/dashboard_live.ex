@@ -209,11 +209,11 @@ defmodule BacklogWheelWeb.DashboardLive do
                   Manage Session
                 </.link>
                 <.link
-                  id="dashboard-spin-active-session-link"
+                  id="dashboard-open-wheel-link"
                   navigate={~p"/wheel?#{[voting_session_id: @active_session.id]}"}
                   class="btn btn-ghost btn-sm hover-lift"
                 >
-                  Spin Session
+                  Open wheel
                 </.link>
               </div>
             </div>

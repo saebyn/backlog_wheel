@@ -575,21 +575,26 @@ defmodule BacklogWheelWeb.VotingSessionLiveTest do
            )
   end
 
-  test "links selected voting session to wheel", %{conn: conn} do
-    voting_session = voting_session_fixture(%{status: "locked"})
-    game = game_fixture(%{title: "Linked Wheel Game"})
-    voting_session_game_fixture(voting_session, game)
+  test "opens the selected display separately and spins from Voting", %{conn: conn} do
+    session = voting_session_fixture(%{status: "locked"})
+    voting_session_game_fixture(session, game_fixture())
+    other = voting_session_fixture()
 
-    {:ok, view, _html} = live(conn, ~p"/voting")
+    {:ok, view, _} = live(conn, ~p"/voting?session_id=#{other.id}")
+    {:ok, observer, _} = live(conn, ~p"/voting?session_id=#{session.id}")
 
-    assert has_element?(view, "#spin-selected-voting-session")
+    assert has_element?(view, "#open-session-wheel[href='/wheel?voting_session_id=#{other.id}']")
+    view |> element("#voting_sessions-#{session.id}") |> render_click()
 
-    assert {:error, {:live_redirect, %{to: path}}} =
-             view
-             |> element("#spin-selected-voting-session")
-             |> render_click()
+    assert has_element?(
+             view,
+             "#open-session-wheel[target='_blank'][href='/wheel?voting_session_id=#{session.id}']"
+           )
 
-    assert path == "/wheel?voting_session_id=#{voting_session.id}"
+    view |> element("#spin-selected-voting-session") |> render_click()
+    assert has_element?(view, "#selected-session-status", "Completed")
+    assert has_element?(observer, "#selected-session-status", "Completed")
+    refute has_element?(view, "#spin-selected-voting-session")
   end
 
   test "refreshes selected session weights from pubsub", %{conn: conn} do
