@@ -18,24 +18,57 @@ defmodule BacklogWheelWeb.WheelLive do
 
   @impl true
   def render(assigns) do
+    assigns = assign(assigns, :spin_hint, spin_hint(assigns))
+
     ~H"""
     <Layouts.app
       flash={@flash}
       current_user={@current_user}
       current_community={@current_community}
-      navigation={false}
       wide
     >
-      <section id="wheel-page" aria-label="Voting wheel">
-        <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+      <section
+        id="wheel-page"
+        aria-label="Voting wheel"
+        class="flex flex-col gap-3 lg:h-[calc(100dvh-7rem)] lg:min-h-80"
+      >
+        <div id="wheel-controls" class="flex items-center gap-3">
+          <.button
+            id="spin-wheel-button"
+            type="button"
+            phx-click="spin"
+            phx-disable-with=""
+            disabled={@spin_hint != nil}
+            aria-describedby={@spin_hint && "wheel-spin-hint"}
+            class="btn btn-primary btn-lg shrink-0 disabled:border-base-300 disabled:bg-base-200 disabled:text-base-content/75"
+          >
+            <.icon name="hero-play-solid" class="size-5" /> Spin wheel
+          </.button>
+          <p :if={@spin_hint} id="wheel-spin-hint" class="text-sm text-base-content/75">
+            {@spin_hint}
+          </p>
+          <button
+            id="wheel-audio-settings"
+            type="button"
+            commandfor="wheel-audio-dialog"
+            command="show-modal"
+            aria-label="Audio settings"
+            aria-haspopup="dialog"
+            title="Audio settings"
+            class="btn btn-square btn-ghost ml-auto shrink-0"
+          >
+            <.icon name="hero-cog-6-tooth" class="size-5" />
+          </button>
+        </div>
+        <div class="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-1">
           <div
             id="roulette-wheel-hook"
             phx-hook="RouletteWheel"
             data-voting-session-id={@selected_session && @selected_session.id}
             data-initial-rotation={@initial_rotation}
-            class="relative flex min-w-0 items-center justify-center overflow-hidden p-5 lg:h-[calc(100dvh-3rem)] lg:p-8 rounded-[2rem] border border-base-300 bg-radial-[at_50%_50%] from-base-100 via-base-200 to-base-300 shadow-2xl"
+            class="relative flex min-w-0 items-center justify-center overflow-hidden rounded-[2rem] border border-base-300 bg-radial-[at_50%_50%] from-base-100 via-base-200 to-base-300 p-5 shadow-2xl lg:p-6 lg:[container-type:size]"
           >
-            <div class="relative aspect-square w-[min(100%,calc(100dvh-7rem))] max-w-[78rem] rounded-full will-change-transform">
+            <div class="relative aspect-square w-full max-w-[78rem] rounded-full lg:w-[min(100cqw,100cqh)]">
               <div class="pointer-events-none absolute left-1/2 top-0 z-20 -translate-x-1/2 -translate-y-5">
                 <div
                   data-wheel-pointer
@@ -109,36 +142,14 @@ defmodule BacklogWheelWeb.WheelLive do
                     </g>
                   <% end %>
                 </g>
+                <circle cx="50" cy="50" r="4" fill="#18181b" stroke="white" stroke-width="0.8" />
               </svg>
-              <button
-                id="spin-wheel-button"
-                type="button"
-                phx-click="spin"
-                phx-disable-with="Spin"
-                disabled={!spin_available?(@selected_session, @candidate_count, @pending_spin)}
-                class="absolute left-1/2 top-1/2 grid aspect-square w-[16%] min-w-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[3px] border-white bg-zinc-900 text-[clamp(0.85rem,2.5vmin,2rem)] font-bold text-white shadow-md transition-colors enabled:cursor-pointer enabled:hover:bg-zinc-700 focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:border-zinc-300 disabled:text-zinc-400"
-              >
-                Spin
-              </button>
             </div>
-
-            <button
-              id="wheel-audio-settings"
-              type="button"
-              commandfor="wheel-audio-dialog"
-              command="show-modal"
-              aria-label="Audio settings"
-              aria-haspopup="dialog"
-              title="Audio settings"
-              class="absolute right-3 top-3 grid size-10 place-items-center rounded-full bg-base-100/90 text-base-content shadow-sm hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              <.icon name="hero-cog-6-tooth" class="size-5" />
-            </button>
           </div>
 
           <aside
             aria-label="Wheel items"
-            class="min-w-0 rounded-2xl border border-base-300 bg-base-100 px-3 shadow-sm"
+            class="flex min-w-0 flex-col self-start rounded-2xl border border-base-300 bg-base-100 px-3 shadow-sm lg:max-h-full"
           >
             <p :if={@candidates == []} id="wheel-empty" class="px-2 py-4 text-base-content/70">
               No items on this wheel.
@@ -148,7 +159,7 @@ defmodule BacklogWheelWeb.WheelLive do
               id="wheel-items"
               aria-label="Wheel items"
               tabindex="0"
-              class="max-h-[50dvh] divide-y divide-base-content/10 overflow-y-auto py-1 focus-visible:outline-2 focus-visible:outline-primary lg:max-h-[calc(100dvh-3rem-2px)]"
+              class="max-h-[50dvh] divide-y divide-base-content/10 overflow-y-auto py-1 focus-visible:outline-2 focus-visible:outline-primary lg:max-h-none"
             >
               <li
                 :for={{candidate, index} <- Enum.with_index(@candidates)}
@@ -227,10 +238,8 @@ defmodule BacklogWheelWeb.WheelLive do
 
   @impl true
   def handle_event("spin", _params, socket) do
-    %{selected_session: session, candidate_count: count, pending_spin: pending} = socket.assigns
-
-    if spin_available?(session, count, pending) do
-      case Spin.start(session) do
+    if is_nil(spin_hint(socket.assigns)) do
+      case Spin.start(socket.assigns.selected_session) do
         :ok ->
           {:noreply, socket}
 
@@ -275,10 +284,15 @@ defmodule BacklogWheelWeb.WheelLive do
      |> push_event("roulette:spin", payload)}
   end
 
-  defp spin_available?(%{status: status}, count, nil),
-    do: count > 0 and status in ["draft", "open", "locked"]
+  defp spin_hint(%{pending_spin: spin}) when not is_nil(spin), do: "Wheel is spinning."
+  defp spin_hint(%{selected_session: nil}), do: "Create a session on the Voting page to spin."
 
-  defp spin_available?(_session, _count, _pending), do: false
+  defp spin_hint(%{selected_session: %{status: status}})
+       when status not in ["draft", "open", "locked"],
+       do: "This round has ended. Start a new round on the Voting page."
+
+  defp spin_hint(%{candidate_count: 0}), do: "Add items on the Voting page to spin."
+  defp spin_hint(_assigns), do: nil
 
   defp refresh_candidates(%{assigns: %{selected_session: nil}} = socket),
     do: assign(socket, candidates: [], candidate_count: 0)
