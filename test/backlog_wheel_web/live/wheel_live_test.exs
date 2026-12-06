@@ -140,12 +140,14 @@ defmodule BacklogWheelWeb.WheelLiveTest do
     assert segment["start_degrees"] == 0.0
     assert segment["end_degrees"] == 360.0
     refute has_element?(view, "#wheel-winner")
+    refute has_element?(view, "#wheel-winner-modal")
 
     [spin] = Backlog.list_recent_spins(community)
     assert spin.source == "voting_session"
 
     render_hook(view, "spin_finished", %{"spinId" => -1})
     refute has_element?(view, "#wheel-winner")
+    refute has_element?(view, "#wheel-winner-modal")
     render_hook(view, "spin_finished", %{"spinId" => spin.id})
 
     assert has_element?(
@@ -154,6 +156,10 @@ defmodule BacklogWheelWeb.WheelLiveTest do
            )
 
     assert has_element?(view, "#wheel-candidate-#{item.id} #wheel-winner")
+    assert has_element?(view, "dialog#wheel-winner-modal #wheel-winner-title", game.title)
+    assert has_element?(view, "#wheel-winner-modal img[src='#{game.image_url}']")
+    assert has_element?(view, "#wheel-winner-modal form[method='dialog'] #dismiss-winner-modal")
+    assert has_element?(view, "#winner-modal-recap-link[href='/history/#{spin.id}']")
     assert has_element?(operator, "#view-session-recap[href='/history']")
   end
 
@@ -161,7 +167,7 @@ defmodule BacklogWheelWeb.WheelLiveTest do
     conn: conn
   } do
     voting_session = voting_session_fixture()
-    game = game_fixture(%{title: "Shared Spin Game"})
+    game = game_fixture(%{title: "Shared Spin Game", image_url: nil})
     voting_session_game_fixture(voting_session, game)
 
     {:ok, first_view, _html} = live(conn, ~p"/wheel?voting_session_id=#{voting_session.id}")
@@ -185,14 +191,37 @@ defmodule BacklogWheelWeb.WheelLiveTest do
     [spin] = Backlog.list_recent_spins(Process.get(:test_community))
     assert spin.id == first_payload["spinId"]
     render_hook(first_view, "spin_finished", %{"spinId" => spin.id})
+    assert has_element?(first_view, "#wheel-winner-modal .hero-trophy")
+    refute has_element?(second_view, "#wheel-winner-modal")
     assert has_element?(first_view, "#spin-wheel-button[disabled]")
     assert has_element?(first_view, "#wheel-spin-hint", "This round has ended")
 
     {:ok, _} = Voting.update_voting_session_status(voting_session, "draft")
     assert has_element?(first_view, "#spin-wheel-button:enabled")
+    refute has_element?(first_view, "#wheel-winner-modal")
     assert has_element?(second_view, "#spin-wheel-button[disabled]")
     render_hook(second_view, "spin_finished", %{"spinId" => spin.id})
     assert has_element?(second_view, "#spin-wheel-button:enabled")
+    assert has_element?(second_view, "#wheel-winner-modal #wheel-winner-title", game.title)
+  end
+
+  test "announces the recorded winner even if the pool item is removed during the animation", %{
+    conn: conn
+  } do
+    session = voting_session_fixture()
+    game = game_fixture(%{title: "Original winner"})
+    item = voting_session_game_fixture(session, game)
+    {:ok, view, _} = live(conn, ~p"/wheel?voting_session_id=#{session.id}")
+
+    view |> element("#spin-wheel-button") |> render_click()
+    assert_push_event(view, "roulette:spin", %{"spinId" => spin_id})
+    {:ok, _} = Voting.remove_game_from_session(item)
+    assert has_element?(view, "#wheel-empty")
+    refute has_element?(view, "#wheel-winner-modal")
+
+    render_hook(view, "spin_finished", %{"spinId" => spin_id})
+    assert has_element?(view, "#wheel-winner-modal #wheel-winner-title", game.title)
+    assert has_element?(view, "#winner-modal-recap-link[href='/history/#{spin_id}']")
   end
 
   test "a vote update during a spin leaves the wheel rotation under client control", %{

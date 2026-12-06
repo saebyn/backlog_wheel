@@ -168,7 +168,7 @@ defmodule BacklogWheelWeb.WheelLive do
                 value={candidate.pool_item.option_number}
                 class={[
                   "flex items-baseline gap-3 px-2 py-2 font-semibold",
-                  @winner_item_id == candidate.pool_item.id && "rounded-md bg-primary/15"
+                  @winner && @winner.item_id == candidate.pool_item.id && "rounded-md bg-primary/15"
                 ]}
               >
                 <span
@@ -181,7 +181,7 @@ defmodule BacklogWheelWeb.WheelLive do
                 </span>
                 <span class="min-w-0 grow [overflow-wrap:anywhere]">{candidate.title}</span>
                 <span
-                  :if={@winner_item_id == candidate.pool_item.id}
+                  :if={@winner && @winner.item_id == candidate.pool_item.id}
                   id="wheel-winner"
                   phx-hook=".WheelWinner"
                   class="shrink-0 self-center"
@@ -206,6 +206,59 @@ defmodule BacklogWheelWeb.WheelLive do
             <button id="close-wheel-audio" class="btn">Done</button>
           </form>
         </dialog>
+        <dialog
+          :if={@winner}
+          id="wheel-winner-modal"
+          phx-hook=".WinnerDialog"
+          phx-mounted={JS.ignore_attributes("open")}
+          aria-labelledby="wheel-winner-label wheel-winner-title"
+          class="fixed inset-0 m-auto max-h-[90dvh] w-[min(36rem,90vw)] overflow-y-auto rounded-[2rem] border border-base-300 bg-base-100 p-6 text-center text-base-content shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-md sm:p-8"
+        >
+          <div class="absolute inset-x-0 top-0 h-2 bg-gradient-to-r from-orange-500 via-fuchsia-500 to-cyan-400" />
+          <p
+            id="wheel-winner-label"
+            class="text-sm font-black uppercase tracking-[0.35em] text-primary"
+          >
+            Winner
+          </p>
+          <div class="mx-auto mt-5 grid size-28 place-items-center overflow-hidden rounded-3xl border border-base-300 bg-base-200 shadow-lg">
+            <img
+              :if={@winner.image_url}
+              src={@winner.image_url}
+              alt=""
+              class="size-full object-cover"
+            />
+            <.icon :if={!@winner.image_url} name="hero-trophy" class="size-14 text-primary" />
+          </div>
+          <h2
+            id="wheel-winner-title"
+            class="mt-5 text-balance text-4xl font-black tracking-tight [overflow-wrap:anywhere] sm:text-5xl"
+          >
+            {@winner.title}
+          </h2>
+          <.link
+            id="winner-modal-recap-link"
+            navigate={~p"/history/#{@winner.id}"}
+            class="btn btn-primary mt-6"
+          >
+            View spin recap
+          </.link>
+          <form method="dialog">
+            <button
+              id="dismiss-winner-modal"
+              aria-label="Dismiss winner"
+              class="btn btn-circle btn-ghost absolute right-3 top-3"
+              autofocus
+            >
+              <.icon name="hero-x-mark" class="size-5" />
+            </button>
+          </form>
+        </dialog>
+        <script :type={Phoenix.LiveView.ColocatedHook} name=".WinnerDialog">
+          export default {
+            mounted() { this.el.showModal() }
+          }
+        </script>
         <script :type={Phoenix.LiveView.ColocatedHook} name=".WheelWinner">
           export default {
             mounted() {
@@ -232,7 +285,7 @@ defmodule BacklogWheelWeb.WheelLive do
      |> assign(:selected_session, session)
      |> assign(:initial_rotation, initial_rotation(community, session))
      |> assign(:pending_spin, nil)
-     |> assign(:winner_item_id, nil)
+     |> assign(:winner, nil)
      |> refresh_candidates()}
   end
 
@@ -253,12 +306,12 @@ defmodule BacklogWheelWeb.WheelLive do
 
   def handle_event("spin_finished", %{"spinId" => id}, socket) do
     case socket.assigns.pending_spin do
-      %{id: ^id, item_id: item_id, landing_degrees: landing_degrees} ->
+      %{id: ^id} = spin ->
         {:noreply,
          assign(socket,
            pending_spin: nil,
-           winner_item_id: item_id,
-           initial_rotation: normalize_degrees(360 - landing_degrees)
+           winner: spin,
+           initial_rotation: normalize_degrees(360 - spin.landing_degrees)
          )}
 
       _ ->
@@ -267,20 +320,30 @@ defmodule BacklogWheelWeb.WheelLive do
   end
 
   @impl true
-  def handle_info({:voting_session_changed, _id}, socket),
-    do: {:noreply, socket |> assign(:winner_item_id, nil) |> refresh_candidates()}
+  def handle_info({:voting_session_changed, _id}, socket) do
+    socket = refresh_candidates(socket)
+
+    if socket.assigns.selected_session.status == "completed",
+      do: {:noreply, socket},
+      else: {:noreply, assign(socket, :winner, nil)}
+  end
 
   def handle_info({:voting_session_spin_started, payload}, socket) do
+    item_id = payload["votingSessionGameId"]
+    entry = Enum.find(payload["segments"], &(&1["voting_session_game_id"] == item_id))
+
     pending_spin = %{
       id: payload["spinId"],
-      item_id: payload["votingSessionGameId"],
+      item_id: item_id,
+      title: entry["title"],
+      image_url: payload["winnerImageUrl"],
       landing_degrees: payload["landingDegrees"]
     }
 
     {:noreply,
      socket
      |> refresh_candidates()
-     |> assign(winner_item_id: nil, pending_spin: pending_spin)
+     |> assign(winner: nil, pending_spin: pending_spin)
      |> push_event("roulette:spin", payload)}
   end
 
