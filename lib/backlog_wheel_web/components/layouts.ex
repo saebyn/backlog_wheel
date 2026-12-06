@@ -62,7 +62,7 @@ defmodule BacklogWheelWeb.Layouts do
           </.link>
         </div>
         <nav aria-label="Main navigation" class="min-w-0 overflow-x-auto">
-          <ul class="flex w-max items-center gap-2 px-1 py-1">
+          <ul class="flex w-max items-center gap-1 p-1 max-2xl:[&_a.btn]:px-3 2xl:gap-2">
             <li :if={@current_user}>
               <.link
                 id="main-nav-dashboard"
