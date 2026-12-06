@@ -38,8 +38,6 @@ defmodule BacklogWheelWeb.Layouts do
 
   attr :wide, :boolean, default: false, doc: "use the full viewport width for the content"
 
-  attr :navigation, :boolean, default: true, doc: "show the application navigation"
-
   slot :inner_block, required: true
 
   def app(assigns) do
@@ -49,11 +47,8 @@ defmodule BacklogWheelWeb.Layouts do
     <div id="app-theme" class="theme-scope" style={@theme_style}>
       <div class="atmospheric-shell" aria-hidden="true" />
 
-      <header
-        :if={@navigation}
-        class="navbar sticky top-0 z-30 border-b border-base-content/10 bg-base-100/70 px-4 shadow-sm backdrop-blur-xl sm:px-6 lg:px-8"
-      >
-        <div class="flex-1">
+      <header class="navbar sticky top-0 z-30 gap-2 border-b border-base-content/10 bg-base-100/70 px-4 shadow-sm backdrop-blur-xl sm:px-6 lg:px-8">
+        <div class="shrink-0 grow">
           <.link
             navigate={if(@current_user, do: ~p"/dashboard", else: ~p"/")}
             class="flex-1 flex w-fit items-center gap-2"
@@ -63,11 +58,11 @@ defmodule BacklogWheelWeb.Layouts do
                 BW
               </span>
             </span>
-            <span class="text-sm font-black tracking-tight">Backlog Wheel</span>
+            <span class="sr-only text-sm font-black tracking-tight sm:not-sr-only">Backlog Wheel</span>
           </.link>
         </div>
-        <div class="flex-none">
-          <ul class="flex flex-column items-center gap-2 px-1">
+        <nav aria-label="Main navigation" class="min-w-0 overflow-x-auto">
+          <ul class="flex w-max items-center gap-1 p-1 max-2xl:[&_a.btn]:px-3 2xl:gap-2">
             <li :if={@current_user}>
               <.link
                 id="main-nav-dashboard"
@@ -152,7 +147,7 @@ defmodule BacklogWheelWeb.Layouts do
               <.link navigate={~p"/login"} class="btn btn-primary hover-lift">Sign in</.link>
             </li>
           </ul>
-        </div>
+        </nav>
       </header>
 
       <main class={if(@wide, do: "px-4 py-6 sm:px-6 lg:px-8", else: "px-4 py-20 sm:px-6 lg:px-8")}>

@@ -12,7 +12,8 @@ defmodule BacklogWheelWeb.WheelLiveTest do
     {:ok, view, _html} = live(conn, ~p"/wheel")
 
     assert has_element?(view, "#wheel-empty")
-    assert has_element?(view, "#spin-wheel-button[disabled]")
+    assert has_element?(view, "#wheel-controls #spin-wheel-button[disabled]", "Spin wheel")
+    assert has_element?(view, "#wheel-spin-hint", "Create a session")
 
     assert has_element?(
              view,
@@ -25,7 +26,8 @@ defmodule BacklogWheelWeb.WheelLiveTest do
            )
 
     assert has_element?(view, "dialog form[method='dialog'] #close-wheel-audio")
-    refute has_element?(view, "#main-nav-wheel")
+    assert has_element?(view, "nav #main-nav-wheel[href='/wheel']")
+    assert has_element?(view, "nav #main-nav-voting[href='/voting']")
   end
 
   test "renders weighted voting session candidates", %{conn: conn} do
@@ -56,7 +58,9 @@ defmodule BacklogWheelWeb.WheelLiveTest do
 
     assert has_element?(view, "#wheel-option-number-#{second_pool_item.id}", "#2")
     refute has_element?(view, "#wheel-page aside :is(button, input, a, select, details, table)")
-    assert has_element?(view, "#roulette-wheel-hook button#spin-wheel-button:enabled", "Spin")
+    assert has_element?(view, "#wheel-controls #spin-wheel-button:enabled", "Spin wheel")
+    refute has_element?(view, "#roulette-wheel-hook #spin-wheel-button")
+    refute has_element?(view, "#wheel-spin-hint")
     refute has_element?(view, "#spin-history, #wheel-total-weight")
 
     {:ok, _} = Voting.remove_game_from_session(first_pool_item)
@@ -89,6 +93,7 @@ defmodule BacklogWheelWeb.WheelLiveTest do
 
     assert has_element?(view, "#wheel-empty")
     assert has_element?(view, "#spin-wheel-button[disabled]")
+    assert has_element?(view, "#wheel-spin-hint", "Add items")
 
     games = for n <- 1..369, do: %{appid: n, name: "Game #{n}"}
     {:ok, %{imported: 369}} = Backlog.import_steam_games(Process.get(:test_community), games)
@@ -174,12 +179,14 @@ defmodule BacklogWheelWeb.WheelLiveTest do
     assert has_element?(operator, "#view-session-recap")
     assert has_element?(first_view, "#spin-wheel-button[disabled]")
     assert has_element?(second_view, "#spin-wheel-button[disabled]")
+    assert has_element?(first_view, "#wheel-spin-hint", "Wheel is spinning")
 
     render_click(second_view, "spin")
     [spin] = Backlog.list_recent_spins(Process.get(:test_community))
     assert spin.id == first_payload["spinId"]
     render_hook(first_view, "spin_finished", %{"spinId" => spin.id})
     assert has_element?(first_view, "#spin-wheel-button[disabled]")
+    assert has_element?(first_view, "#wheel-spin-hint", "This round has ended")
 
     {:ok, _} = Voting.update_voting_session_status(voting_session, "draft")
     assert has_element?(first_view, "#spin-wheel-button:enabled")
