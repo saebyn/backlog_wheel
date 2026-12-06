@@ -879,6 +879,7 @@ defmodule BacklogWheel.Voting do
       "votingSessionId" => snapshot["voting_session_id"],
       "gameId" => snapshot["winning_game_id"],
       "votingSessionGameId" => snapshot["winning_voting_session_game_id"],
+      "winnerImageUrl" => spin.game.image_url,
       "landingDegrees" => snapshot["landing_degrees"],
       "durationMs" => snapshot["duration_ms"],
       "fullTurns" => snapshot["full_turns"],
